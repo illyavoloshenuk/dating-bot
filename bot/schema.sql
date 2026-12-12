@@ -56,3 +56,6 @@ SET socials = array_remove(ARRAY[
         CASE WHEN tiktok    IS NOT NULL THEN 'tiktok:'    || tiktok    END], NULL),
     instagram = NULL, tiktok = NULL
 WHERE instagram IS NOT NULL OR tiktok IS NOT NULL;
+
+-- v3: когда последний раз отправляли напоминание «зайди в бота»
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_reminded TIMESTAMPTZ;

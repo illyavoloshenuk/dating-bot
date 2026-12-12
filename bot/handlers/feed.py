@@ -5,7 +5,7 @@ import asyncpg
 from aiogram import Bot, F, Router
 from aiogram.filters import StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from .. import config
 from .. import keyboards as kb
@@ -13,7 +13,7 @@ from .. import texts as T
 from ..db import db
 from ..sender import safe_send, safe_send_profile, send_profile
 from ..states import Feed
-from ..utils import contact_link, has_link
+from ..utils import contact_link, has_link, write_url
 
 router = Router()
 
@@ -27,20 +27,36 @@ async def show_next(bot: Bot, chat_id: int, me: int) -> None:
         if incoming["like_message"]:
             await bot.send_message(chat_id, f"💌 Сообщение к лайку:\n<i>{escape(incoming['like_message'])}</i>")
     else:
-        target, header = await db.next_candidate(me), None
+        # Лента не заканчивается: рядом → вся Германия → по кругу пропущенные
+        header = None
+        target = (await db.next_candidate(me)
+                  or await db.next_candidate(me, everywhere=True)
+                  or await db.next_candidate(me, everywhere=True, recycle=True))
 
     if not target:
+        # Сюда попадаем, только если подходящих людей нет вообще
         await db.update_field(me, "current_view", None)
-        radius_hint = "" if viewer["radius_km"] == 0 else " Попробуй увеличить радиус в ⚙️ Настройках."
         await bot.send_message(
             chat_id,
-            f"Анкеты пока закончились 😔{radius_hint}\nЗагляни позже — новые люди появляются каждый день.",
+            "Пока нет анкет, которые тебе подходят 🙈\nЗагляни чуть позже — новые люди появляются каждый день.",
             reply_markup=kb.main_menu(),
         )
         return
 
     await db.update_field(me, "current_view", target["id"])
     await send_profile(bot, chat_id, target, viewer, header)
+
+
+def match_message(other):
+    """Сообщение о мэтче: подпись + кнопка «Написать» с готовым «Привет! Я из Matchik»."""
+    wish = ("Может, это твоя будущая жена 😉 Начни хотя бы с «Привет»!" if other["gender"] == "f"
+            else "Может, это твой будущий муж 😉 Удачи!")
+    text = f"🎉 <b>Взаимная симпатия с {escape(other['name'])}!</b>\n\n{wish}"
+    url = write_url(other)
+    if url:
+        markup = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💬 Написать", url=url)]])
+        return text, markup
+    return f"{text}\n\nНаписать 👉 {contact_link(other)}", None
 
 
 async def _need_profile(message: Message, user) -> bool:
@@ -74,10 +90,12 @@ async def do_like(bot: Bot, me_user, target_id: int, text: str | None = None) ->
 
     if await db.has_liked(target_id, me):
         # Взаимная симпатия!
-        await bot.send_message(me, f"🎉 <b>Взаимная симпатия!</b>\nНачинай общаться 👉 {contact_link(target)}")
+        text, markup = match_message(target)
+        await bot.send_message(me, text, reply_markup=markup)
         me_fresh = await db.get_user(me)
         if await safe_send_profile(bot, target_id, me_fresh, target, "🎉 <b>Взаимная симпатия!</b>"):
-            await safe_send(bot, target_id, f"Начинай общаться 👉 {contact_link(me_fresh)}")
+            text, markup = match_message(me_fresh)
+            await safe_send(bot, target_id, text, reply_markup=markup)
     elif await db.pending_likes_count(target_id) == 1:
         # Уведомляем только о первом новом лайке, чтобы не спамить
         await safe_send(bot, target_id, "💘 Ты кому-то понравился(-ась)! "

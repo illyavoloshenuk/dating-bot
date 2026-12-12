@@ -2,9 +2,10 @@
 import math
 import re
 from html import escape
+from urllib.parse import quote
 
 from .cities import CITIES
-from .texts import GOALS, INTERESTS, LANGUAGES, LEVELS, LIFESTYLE, SOCIALS
+from .texts import GREETING, GOALS, INTERESTS, LANGUAGES, LEVELS, LIFESTYLE, SOCIALS
 
 # Ссылки, домены и @юзернеймы запрещены в тексте анкеты (защита от спама и фишинга)
 LINK_RE = re.compile(
@@ -144,11 +145,18 @@ def profile_caption(t, viewer=None, header: str | None = None) -> str:
     return "\n\n".join(blocks)
 
 
+def write_url(u) -> str | None:
+    """Ссылка на чат, где в поле ввода уже написано приветствие (только если есть username)."""
+    if not u.get("username"):
+        return None
+    return f"https://t.me/{u['username']}?text={quote(GREETING)}"
+
+
 def contact_link(u) -> str:
     """Ссылка, по которой можно написать человеку."""
     name = escape(u["name"])
     if u.get("username"):
-        return f'<a href="https://t.me/{u["username"]}">{name}</a> (@{escape(u["username"])})'
+        return f'<a href="{write_url(u)}">{name}</a> (@{escape(u["username"])})'
     return (f'<a href="tg://user?id={u["id"]}">{name}</a>\n'
             "<i>Если ссылка не открывается — у человека закрытый профиль, "
             "он(а) тоже получил(а) твою ссылку и может написать первым.</i>")

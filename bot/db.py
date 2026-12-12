@@ -109,8 +109,10 @@ class Database:
             me,
         )
 
-    async def next_candidate(self, me: int):
-        """Подбор анкеты: общие интересы и языки + близость + немного случайности."""
+    async def next_candidate(self, me: int, everywhere: bool = False, recycle: bool = False):
+        """Подбор анкеты: общие интересы и языки + близость + немного случайности.
+        everywhere — искать по всей Германии, игнорируя радиус.
+        recycle — показывать и тех, кого уже пропускал (сначала давно пропущенных)."""
         return await self.pool.fetchrow(
             f"""
             WITH me AS (SELECT * FROM users WHERE id = $1),
@@ -119,7 +121,9 @@ class Database:
                     (SELECT count(*) FROM unnest(c.interests) i WHERE i = ANY(me.interests)) AS common_i,
                     (SELECT count(*) FROM unnest(c.languages) l
                      WHERE split_part(l, ':', 1) = ANY(
-                         ARRAY(SELECT split_part(x, ':', 1) FROM unnest(me.languages) x))) AS common_l
+                         ARRAY(SELECT split_part(x, ':', 1) FROM unnest(me.languages) x))) AS common_l,
+                    (SELECT r.created_at FROM reactions r
+                     WHERE r.from_id = me.id AND r.to_id = c.id) AS seen_at
                 FROM users c, me
                 WHERE c.id <> me.id AND {VISIBLE_SQL}
                   AND cardinality(c.photos) > 0
@@ -132,17 +136,38 @@ class Database:
                       SELECT 1 FROM reactions r
                       WHERE r.from_id = me.id AND r.to_id = c.id
                         AND (r.action = 'like'
-                             OR r.created_at > now() - make_interval(days => $4)))
+                             OR (NOT $6 AND r.created_at > now() - make_interval(days => $4))))
                   AND NOT EXISTS (SELECT 1 FROM reports p WHERE p.from_id = me.id AND p.to_id = c.id)
             )
             SELECT cand.* FROM cand, me
             WHERE cand.common_l > 0
-              AND (me.radius_km = 0 OR cand.dist <= me.radius_km)
-            ORDER BY cand.common_i * 3 + cand.common_l - cand.dist / 50.0 + random() * 2 DESC
+              AND ($5 OR me.radius_km = 0 OR cand.dist <= me.radius_km)
+            ORDER BY
+                CASE WHEN $6 THEN coalesce(cand.seen_at, '-infinity'::timestamptz) END ASC,
+                cand.common_i * 3 + cand.common_l - cand.dist / 50.0 + random() * 2 DESC
             LIMIT 1
             """,
             me, config.INACTIVE_DAYS, config.AGE_SPREAD, config.DISLIKE_RECYCLE_DAYS,
+            everywhere, recycle,
         )
+
+    async def users_to_remind(self, limit: int = 50):
+        """Кто давно не заходил: 2–30 дней, напоминаем не чаще раза в 3 дня."""
+        return await self.pool.fetch(
+            f"""
+            SELECT c.* FROM users c
+            WHERE {VISIBLE_SQL}
+              AND c.last_active < now() - interval '2 days'
+              AND c.last_active > now() - interval '30 days'
+              AND (c.last_reminded IS NULL OR c.last_reminded < now() - interval '3 days')
+            ORDER BY c.last_active
+            LIMIT $1
+            """,
+            limit,
+        )
+
+    async def mark_reminded(self, user_id: int) -> None:
+        await self.pool.execute("UPDATE users SET last_reminded = now() WHERE id = $1", user_id)
 
     async def react(self, me: int, target: int, action: str, message: str | None = None) -> None:
         await self.pool.execute(

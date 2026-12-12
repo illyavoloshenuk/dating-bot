@@ -12,6 +12,7 @@ from . import config
 from .db import db
 from .handlers import get_routers
 from .middleware import UserMiddleware
+from .reminders import reminders_loop
 
 
 async def main() -> None:
@@ -33,10 +34,12 @@ async def main() -> None:
         BotCommand(command="delete", description="Удалить анкету"),
     ])
 
+    reminders = asyncio.create_task(reminders_loop(bot))
     try:
         logging.info("Бот запущен")
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
+        reminders.cancel()
         await db.close()
         await bot.session.close()
 
