@@ -76,17 +76,26 @@ def nearest_city(lat: float, lon: float) -> str:
 
 
 # --- Текст анкеты ---
-def _languages_text(items) -> str:
+def _languages_lines(items) -> list[str]:
     by_level: dict[str | None, list[str]] = {}
     for code, level in to_dict(items).items():
         name = LANGUAGES.get(code, code).lower()
         by_level.setdefault(level if level in LEVELS else None, []).append(name)
-    parts = []
+    lines = []
     for level in [*LEVELS, None]:
         if level in by_level:
-            names = ", ".join(by_level[level])
-            parts.append(f"{names} ({LEVELS[level]})" if level else names)
-    return " · ".join(parts)
+            names = _cap(", ".join(by_level[level]))
+            lines.append(f"{names} — {LEVELS[level]}" if level else names)
+    return lines
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _section(title: str, lines: list[str]) -> str:
+    """Блок с заголовком-разделителем, чтобы анкету было легко читать глазами."""
+    return f"<b>━━ {title} ━━</b>\n" + "\n".join(lines)
 
 
 def profile_caption(t, viewer=None, header: str | None = None) -> str:
@@ -107,30 +116,30 @@ def profile_caption(t, viewer=None, header: str | None = None) -> str:
     if t.get("prompt_q") and t.get("prompt_a"):
         blocks.append(f"<b>{escape(t['prompt_q'])}</b>\n{escape(t['prompt_a'])}")
 
-    info = []
     interests = [INTERESTS[x] for x in t["interests"] if x in INTERESTS]
     if interests:
-        info.append("<b>Интересы:</b> " + ", ".join(interests))
-    if other:
-        common = [INTERESTS[x] for x in t["interests"] if x in INTERESTS and x in viewer["interests"]]
-        if common:
-            info.append("🔥 <b>Общее:</b> " + ", ".join(common))
-    langs = _languages_text(t["languages"])
+        lines = [", ".join(interests)]
+        if other:
+            common = [INTERESTS[x] for x in t["interests"] if x in INTERESTS and x in viewer["interests"]]
+            if common:
+                lines.append("🔥 <b>Общее:</b> " + ", ".join(common))
+        blocks.append(_section("Интересы", lines))
+
+    langs = _languages_lines(t["languages"])
     if langs:
-        info.append("<b>Языки:</b> " + langs)
+        blocks.append(_section("Языки", langs))
+
     life = []
     for key, value in to_dict(t.get("lifestyle")).items():
         if key in LIFESTYLE and value in LIFESTYLE[key][1]:
-            life.append(LIFESTYLE[key][1][value][1])
+            life.append(_cap(LIFESTYLE[key][1][value][1]))
     if life:
-        info.append("<b>Образ жизни:</b> " + " · ".join(life))
-    if info:
-        blocks.append("\n".join(info))
+        blocks.append(_section("Образ жизни", life))
 
     socials = [f"{SOCIALS[k][0]}: <code>{escape(v)}</code>"
                for k, v in to_dict(t.get("socials")).items() if k in SOCIALS and v]
     if socials:
-        blocks.append("\n".join(socials))
+        blocks.append(_section("Соцсети", socials))
 
     return "\n\n".join(blocks)
 
