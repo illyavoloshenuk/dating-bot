@@ -230,17 +230,43 @@ class Database:
         return await self.pool.fetchrow(
             """
             SELECT
-                (SELECT count(*) FROM users) AS users,
-                (SELECT count(*) FROM users WHERE last_active > now() - interval '1 day') AS active_day,
-                (SELECT count(*) FROM users WHERE gender = 'm') AS men,
-                (SELECT count(*) FROM users WHERE gender = 'f') AS women,
+                count(*) AS users,
+                count(*) FILTER (WHERE gender = 'm') AS men,
+                count(*) FILTER (WHERE gender = 'f') AS women,
+                count(*) FILTER (WHERE gender = 'm' AND looking_for = 'f') AS m_f,
+                count(*) FILTER (WHERE gender = 'm' AND looking_for = 'm') AS m_m,
+                count(*) FILTER (WHERE gender = 'm' AND looking_for = 'a') AS m_a,
+                count(*) FILTER (WHERE gender = 'f' AND looking_for = 'm') AS f_m,
+                count(*) FILTER (WHERE gender = 'f' AND looking_for = 'f') AS f_f,
+                count(*) FILTER (WHERE gender = 'f' AND looking_for = 'a') AS f_a,
+                count(*) FILTER (WHERE created_at > now() - interval '1 day') AS new_day,
+                count(*) FILTER (WHERE created_at > now() - interval '7 days') AS new_week,
+                count(*) FILTER (WHERE last_active > now() - interval '1 day') AS active_day,
+                count(*) FILTER (WHERE last_active > now() - interval '7 days') AS active_week,
+                count(*) FILTER (WHERE NOT is_active) AS paused,
+                count(*) FILTER (WHERE under_review) AS on_review,
+                count(*) FILTER (WHERE is_banned) AS banned,
+                round(avg(age)) AS avg_age,
                 (SELECT count(*) FROM reactions WHERE action = 'like') AS likes,
+                (SELECT count(*) FROM reactions WHERE action = 'dislike') AS dislikes,
                 (SELECT count(*) FROM reactions a JOIN reactions b
                     ON a.from_id = b.to_id AND a.to_id = b.from_id
-                    WHERE a.action = 'like' AND b.action = 'like' AND a.from_id < a.to_id) AS matches,
-                (SELECT count(*) FROM users WHERE under_review) AS on_review
+                    WHERE a.action = 'like' AND b.action = 'like' AND a.from_id < a.to_id) AS matches
+            FROM users
             """
         )
 
+    async def stats_groups(self, column: str, limit: int = 10):
+        if column not in {"goal", "city"}:
+            raise ValueError(column)
+        return await self.pool.fetch(
+            f"SELECT {column} AS key, count(*) AS n FROM users GROUP BY 1 ORDER BY 2 DESC LIMIT $1", limit
+        )
+
+    async def recent_users(self, limit: int = 20):
+        return await self.pool.fetch(
+            "SELECT id, username, name, age, gender, city, created_at, last_active, is_banned "
+            "FROM users ORDER BY created_at DESC LIMIT $1", limit
+        )
 
 db = Database()
