@@ -95,7 +95,7 @@ def _cap(text: str) -> str:
 
 def _section(title: str, lines: list[str]) -> str:
     """Блок с заголовком-разделителем, чтобы анкету было легко читать глазами."""
-    return f"⚜️⚜️⚜️ <b>{title}</b> ⚜️⚜️⚜️\n" + "\n".join(lines)
+    return f"⚜️⚜️⚜️ <b>{title}</b> ⚜️⚜️⚜️\n\n" + "\n".join(lines)
 
 
 def profile_caption(t, viewer=None, header: str | None = None) -> str:
