@@ -79,39 +79,39 @@ git push -u origin main
 
 ---
 
-## Часть 3. Сервер + автодеплой (потом, когда купишь сервер)
+## Часть 3. Бесплатный сервер: Render + Neon
 
-Схема: `git push` → GitHub сам заходит на сервер → обновляет бота.
+Бот работает без твоего компьютера. Render сам обновляет бота после каждого `git push`.
 
-### На сервере (Ubuntu), один раз
-```bash
-curl -fsSL https://get.docker.com | sh
-git clone https://github.com/ТВОЙ_НИК/dating-bot.git ~/dating-bot
-cd ~/dating-bot
-cp .env.example .env && nano .env      # вставь токен и пароль
-docker compose up -d --build
-```
-Если репозиторий приватный, для `git clone` понадобится deploy key или токен GitHub. Проще всего сделать репозиторий публичным — секретов в нём нет.
+### 1. База данных в Neon (бесплатно)
+1. Зайди на **neon.tech** → создай новый проект (например, `matchik`), регион **Frankfurt**.
+2. Скопируй **Connection string** — строку вида `postgresql://...neon.tech/neondb?sslmode=require...`
 
-> ⚠️ Не запускай бота одновременно на компе и на сервере с одним токеном — Telegram будет выдавать ошибку `Conflict`. Сначала `docker compose down` на компе.
+### 2. Сервис в Render
+1. **render.com** → **New → Web Service** → выбери репозиторий `dating-bot`.
+2. Runtime: **Docker**. Instance type: **Free**.
+3. **Environment Variables** — добавь:
+   - `BOT_TOKEN` — токен бота
+   - `DATABASE_URL` — строка из Neon
+   - `ADMIN_IDS` — твой Telegram ID
+   - `CRON_SECRET` — любое придуманное слово, например `matchik2026secret`
+4. **Deploy**. Через пару минут в логах появится `Бот запущен (webhook)`.
 
-### Ключ для GitHub (на сервере)
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/github_deploy -N ""
-cat ~/.ssh/github_deploy.pub >> ~/.ssh/authorized_keys
-cat ~/.ssh/github_deploy          # это приватный ключ — скопируй весь текст
-```
+Адрес сервера Render подставляет сам — бот автоматически переключается в режим webhook.
 
-### В репозитории на GitHub
-**Settings → Secrets and variables → Actions**:
-- вкладка **Secrets** → New repository secret:
-  - `SERVER_HOST` — IP сервера
-  - `SERVER_USER` — имя пользователя (обычно `root`)
-  - `SSH_KEY` — приватный ключ из команды выше (весь текст, вместе с `-----BEGIN...` и `-----END...`)
-- вкладка **Variables** → New repository variable:
-  - `DEPLOY_ENABLED` = `true`
+> ⚠️ Не запускай бота одновременно на компе (`docker compose up`) и на Render — они будут перебивать друг друга. Локального бота останови: `docker compose down`.
 
-Готово. Теперь после каждого `git push` бот на сервере обновится сам примерно за минуту. Ход деплоя видно на вкладке **Actions** в репозитории.
+### 3. Напоминания и «не засыпать» (cron-job.org, бесплатно)
+Бесплатный сервер Render засыпает через 15 минут без сообщений и просыпается примерно за минуту при первом сообщении.
+1. Зарегистрируйся на **cron-job.org** → Create cronjob.
+2. URL: `https://ТВОЙ-СЕРВИС.onrender.com/cron/remind?key=ТВОЙ_CRON_SECRET`
+3. Расписание: каждый день в **12:00** — бот проснётся и разошлёт напоминания.
+4. (По желанию) второй cronjob на `https://ТВОЙ-СЕРВИС.onrender.com/` каждые 10 минут с 9:00 до 23:00 — днём бот будет отвечать мгновенно.
+
+Бесплатно: 750 часов в месяц на все сервисы Render вместе. Если их не хватит, сервисы просто остановятся до конца месяца — денег Render сам не спишет.
+
+### Обновления
+`git push` → Render сам пересоберёт и перезапустит бота (вкладка **Events** в Render).
 
 ---
 

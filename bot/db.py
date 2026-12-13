@@ -1,5 +1,6 @@
 """Работа с базой данных PostgreSQL."""
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import asyncpg
 
@@ -16,11 +17,20 @@ DIST_SQL = """
 VISIBLE_SQL = "c.is_active AND NOT c.is_banned AND NOT c.under_review"
 
 
+def _clean_dsn(dsn: str) -> str:
+    parts = urlsplit(dsn)
+    query = [(k, v) for k, v in parse_qsl(parts.query) if k != "channel_binding"]
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
 class Database:
     pool: asyncpg.Pool
 
     async def connect(self, dsn: str) -> None:
-        self.pool = await asyncpg.create_pool(dsn, min_size=1, max_size=10)
+        # Neon даёт адрес с channel_binding, который asyncpg не понимает — убираем его.
+        # statement_cache_size=0 — чтобы работало и через пулер соединений (pgbouncer).
+        dsn = _clean_dsn(dsn)
+        self.pool = await asyncpg.create_pool(dsn, min_size=1, max_size=5, statement_cache_size=0)
         schema = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
         async with self.pool.acquire() as conn:
             await conn.execute(schema)

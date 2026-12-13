@@ -1,5 +1,13 @@
-"""Точка входа: python -m bot"""
+"""Точка входа: python -m bot
+
+Два режима:
+- polling — на своём компьютере (по умолчанию): бот сам спрашивает Telegram о новых сообщениях;
+- webhook — на сервере (Render): Telegram сам присылает сообщения по адресу сервера.
+  Включается автоматически, если задан WEBHOOK_URL (на Render он подставляется сам).
+"""
 import asyncio
+import hashlib
+import hmac
 import logging
 
 from aiogram import Bot, Dispatcher
@@ -12,21 +20,69 @@ from . import config
 from .db import db
 from .handlers import get_routers
 from .middleware import UserMiddleware
-from .reminders import reminders_loop
+from .reminders import reminders_loop, send_reminders
+
+log = logging.getLogger("bot")
+
+
+def build() -> tuple[Bot, Dispatcher]:
+    bot = Bot(config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    dp = Dispatcher(storage=MemoryStorage())
+    dp.message.outer_middleware(UserMiddleware())
+    dp.callback_query.outer_middleware(UserMiddleware())
+    dp.include_routers(*get_routers())
+    return bot, dp
+
+
+async def run_polling(bot: Bot, dp: Dispatcher) -> None:
+    await bot.delete_webhook(drop_pending_updates=False)
+    log.info("Бот запущен (polling)")
+    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+
+
+async def run_webhook(bot: Bot, dp: Dispatcher) -> None:
+    from aiohttp import web
+    from aiogram.webhook.aiohttp_server import SimpleRequestHandler
+
+    # Секрет, чтобы сообщения на /webhook мог присылать только Telegram
+    secret = hashlib.sha256(f"webhook:{config.BOT_TOKEN}".encode()).hexdigest()[:32]
+
+    async def health(_request):
+        return web.Response(text="ok")
+
+    async def cron_remind(request):
+        # Дёргается внешним планировщиком (cron-job.org): будит сервер и рассылает напоминания
+        key = request.query.get("key", "")
+        if not config.CRON_SECRET or not hmac.compare_digest(key, config.CRON_SECRET):
+            return web.Response(status=403, text="forbidden")
+        await send_reminders(bot)
+        return web.Response(text="reminders sent")
+
+    app = web.Application()
+    app.router.add_get("/", health)
+    app.router.add_get("/cron/remind", cron_remind)
+    SimpleRequestHandler(dispatcher=dp, bot=bot, secret_token=secret).register(app, path="/webhook")
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+    await web.TCPSite(runner, "0.0.0.0", config.PORT).start()
+
+    url = config.WEBHOOK_URL.rstrip("/") + "/webhook"
+    await bot.set_webhook(url, secret_token=secret, allowed_updates=dp.resolve_used_update_types())
+    log.info("Бот запущен (webhook): %s, порт %s", url, config.PORT)
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
 
 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     await db.connect(config.DATABASE_URL)
-    logging.info("База данных подключена")
+    log.info("База данных подключена")
 
-    bot = Bot(config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-    dp = Dispatcher(storage=MemoryStorage())
-    dp.message.outer_middleware(UserMiddleware())
-    dp.callback_query.outer_middleware(UserMiddleware())
-    dp.include_routers(*get_routers())
-
+    bot, dp = build()
     await bot.set_my_commands([
         BotCommand(command="start", description="Главное меню"),
         BotCommand(command="help", description="Как это работает"),
@@ -36,8 +92,10 @@ async def main() -> None:
 
     reminders = asyncio.create_task(reminders_loop(bot))
     try:
-        logging.info("Бот запущен")
-        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+        if config.WEBHOOK_URL:
+            await run_webhook(bot, dp)
+        else:
+            await run_polling(bot, dp)
     finally:
         reminders.cancel()
         await db.close()

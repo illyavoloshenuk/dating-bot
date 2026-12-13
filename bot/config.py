@@ -24,5 +24,12 @@ DISLIKE_RECYCLE_DAYS = int(os.getenv("DISLIKE_RECYCLE_DAYS", "14"))
 # Разница в возрасте (в обе стороны), в пределах которой показываются анкеты
 AGE_SPREAD = int(os.getenv("AGE_SPREAD", "5"))
 
+# --- Сервер (Render) ---
+# Если задан адрес — бот работает через webhook. На Render RENDER_EXTERNAL_URL подставляется сам.
+WEBHOOK_URL = os.getenv("WEBHOOK_URL") or os.getenv("RENDER_EXTERNAL_URL") or ""
+PORT = int(os.getenv("PORT", "8080"))
+# Секретный ключ для адреса /cron/remind (придумай любой, например длинное слово с цифрами)
+CRON_SECRET = os.getenv("CRON_SECRET", "")
+
 MAX_PHOTOS = 3
 MAX_INTERESTS = 10
