@@ -118,7 +118,7 @@ def profile_caption(t, viewer=None, header: str | None = None) -> str:
     other = viewer is not None and viewer["id"] != t.get("id")
     if other:
         d = haversine(viewer["lat"], viewer["lon"], t["lat"], t["lon"])
-        city += ", <1 км" if d < 1 else f", {round(d)} км"
+        city += ", меньше 1 км" if d < 1 else f", {round(d)} км"
     blocks.append(f"<b>{escape(t['name'])}, {t['age']}</b>\n📍 {city}\n{GOALS.get(t['goal'], '')}")
 
     if t.get("about"):

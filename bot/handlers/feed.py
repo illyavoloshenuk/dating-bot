@@ -43,8 +43,9 @@ async def show_next(bot: Bot, chat_id: int, me: int) -> None:
         )
         return
 
-    await db.update_field(me, "current_view", target["id"])
     await send_profile(bot, chat_id, target, viewer, header)
+    # Запоминаем анкету только после того, как её реально показали
+    await db.update_field(me, "current_view", target["id"])
 
 
 def match_message(other):
