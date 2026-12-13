@@ -1,4 +1,4 @@
-"""Напоминания тем, кто давно не заходил. Работает в фоне, пока запущен бот."""
+"""Фоновые задачи: напоминания тем, кто давно не заходил, и очистка старых дизлайков."""
 import asyncio
 import logging
 import random
@@ -24,6 +24,9 @@ async def reminders_loop(bot: Bot) -> None:
             hour = datetime.now(ZoneInfo("Europe/Berlin")).hour
             if SEND_FROM_HOUR <= hour < SEND_TO_HOUR:
                 await send_reminders(bot)
+            deleted = await db.cleanup_old_dislikes()
+            if deleted:
+                log.info("Удалено старых дизлайков: %s", deleted)
         except Exception:
             log.exception("Ошибка в напоминаниях")
         await asyncio.sleep(CHECK_EVERY_SECONDS)

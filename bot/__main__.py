@@ -56,7 +56,8 @@ async def run_webhook(bot: Bot, dp: Dispatcher) -> None:
         if not config.CRON_SECRET or not hmac.compare_digest(key, config.CRON_SECRET):
             return web.Response(status=403, text="forbidden")
         await send_reminders(bot)
-        return web.Response(text="reminders sent")
+        await db.cleanup_old_dislikes()
+        return web.Response(text="ok")
 
     app = web.Application()
     app.router.add_get("/", health)

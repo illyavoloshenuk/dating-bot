@@ -59,3 +59,6 @@ WHERE instagram IS NOT NULL OR tiktok IS NOT NULL;
 
 -- v3: когда последний раз отправляли напоминание «зайди в бота»
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_reminded TIMESTAMPTZ;
+
+-- v4: быстрый поиск старых дизлайков для автоочистки
+CREATE INDEX IF NOT EXISTS reactions_old_dislikes_idx ON reactions (created_at) WHERE action = 'dislike';

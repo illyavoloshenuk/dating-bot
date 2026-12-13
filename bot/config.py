@@ -21,6 +21,9 @@ INACTIVE_DAYS = int(os.getenv("INACTIVE_DAYS", "14"))
 # Через сколько дней дизлайкнутые анкеты снова могут попасться в ленте
 DISLIKE_RECYCLE_DAYS = int(os.getenv("DISLIKE_RECYCLE_DAYS", "14"))
 
+# Через сколько дней старые дизлайки удаляются из базы совсем (чтобы база не разрасталась)
+DISLIKE_KEEP_DAYS = int(os.getenv("DISLIKE_KEEP_DAYS", "60"))
+
 # Разница в возрасте (в обе стороны), в пределах которой показываются анкеты
 AGE_SPREAD = int(os.getenv("AGE_SPREAD", "5"))
 

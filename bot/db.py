@@ -176,6 +176,15 @@ class Database:
             limit,
         )
 
+    async def cleanup_old_dislikes(self) -> int:
+        """Удаляет дизлайки старше DISLIKE_KEEP_DAYS — они уже не нужны, база не растёт бесконечно.
+        Лайки не трогаем: на них держатся мэтчи."""
+        result = await self.pool.execute(
+            "DELETE FROM reactions WHERE action = 'dislike' AND created_at < now() - make_interval(days => $1)",
+            config.DISLIKE_KEEP_DAYS,
+        )
+        return int(result.split()[-1])
+
     async def mark_reminded(self, user_id: int) -> None:
         await self.pool.execute("UPDATE users SET last_reminded = now() WHERE id = $1", user_id)
 
