@@ -15,7 +15,7 @@ from .. import texts as T
 from ..db import db
 from ..sender import send_profile
 from ..states import Reg
-from ..utils import clean_nick, find_city, has_link, nearest_city, to_list
+from ..utils import clean_nick, find_city, has_link, nearest_city, to_list, valid_name
 
 router = Router()
 
@@ -39,9 +39,10 @@ async def cb_start(call: CallbackQuery, state: FSMContext):
 # 1. Имя
 @router.message(Reg.name, F.text)
 async def reg_name(message: Message, state: FSMContext):
-    name = message.text.strip()
-    if not 2 <= len(name) <= 30 or has_link(name):
-        await message.answer("Имя должно быть от 2 до 30 символов, без ссылок. Попробуй ещё раз:")
+    name = " ".join(message.text.split())
+    if not valid_name(name):
+        await message.answer("Имя — только буквами, от 2 до 30 символов, без цифр, точек и смайликов. "
+                             "Например: Аня или Анна-Мария. Попробуй ещё раз:")
         return
     await state.update_data(name=name)
     await state.set_state(Reg.age)

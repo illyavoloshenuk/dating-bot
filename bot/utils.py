@@ -17,6 +17,14 @@ LINK_RE = re.compile(
 )
 
 
+# Имя: только буквы любого языка; между словами можно пробел, дефис или апостроф (Анна-Мария, Мар'яна)
+NAME_RE = re.compile(r"[^\W\d_]+(?:[ '’-][^\W\d_]+)*")
+
+
+def valid_name(text: str) -> bool:
+    return 2 <= len(text) <= 30 and bool(NAME_RE.fullmatch(text))
+
+
 def has_link(text: str) -> bool:
     return bool(LINK_RE.search(text))
 
@@ -111,7 +119,7 @@ def profile_caption(t, viewer=None, header: str | None = None) -> str:
     if other:
         d = haversine(viewer["lat"], viewer["lon"], t["lat"], t["lon"])
         city += ", <1 км" if d < 1 else f", {round(d)} км"
-    blocks.append(f"<b>{escape(t['name'])}, {t['age']}</b> · {city}\n{GOALS.get(t['goal'], '')}")
+    blocks.append(f"<b>{escape(t['name'])}, {t['age']}</b>\n📍 {city}\n{GOALS.get(t['goal'], '')}")
 
     if t.get("about"):
         blocks.append(escape(t["about"]))
