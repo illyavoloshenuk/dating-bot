@@ -243,6 +243,17 @@ async def report_reason(call: CallbackQuery, bot: Bot, user):
                     await safe_send(bot, admin, f"ID: <code>{target_id}</code>. Последняя причина: "
                                                 f"{T.REPORT_REASONS.get(reason, reason)}",
                                     reply_markup=kb.admin_review_kb(target_id))
+    elif reason == "minor" and count > 0:
+        # «Младше 18»: анкета НЕ скрывается (чтобы шутники не прятали чужие анкеты),
+        # но сразу приходит админу на проверку, вне очереди
+        target = await db.get_user(target_id)
+        if target and not target["under_review"] and not target["is_banned"]:
+            for admin in config.ADMIN_IDS:
+                if await safe_send_profile(bot, admin, target,
+                                           header="🚨 <b>Жалоба: возможно, младше 18</b> — проверь в первую очередь"):
+                    await safe_send(bot, admin, f"ID: <code>{target_id}</code>. Жалоб всего: {count}. "
+                                                "Анкета пока видна в ленте.",
+                                    reply_markup=kb.admin_review_kb(target_id))
 
     if user["current_view"] == target_id:
         await show_next(bot, call.message.chat.id, user["id"])

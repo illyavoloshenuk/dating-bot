@@ -118,5 +118,5 @@ async def admin_review(call: CallbackQuery, bot: Bot):
     else:
         await db.update_field(target_id, "under_review", False)
         await db.clear_reports(target_id)
-        await call.message.edit_text(f"✅ Анкета <code>{target_id}</code> снова видна.")
+        await call.message.edit_text(f"✅ Анкета <code>{target_id}</code> проверена, всё ок. Жалобы сброшены.")
     await call.answer()

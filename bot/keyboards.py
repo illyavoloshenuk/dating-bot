@@ -154,6 +154,6 @@ def delete_confirm_kb():
 def admin_review_kb(target_id: int):
     b = InlineKeyboardBuilder()
     b.button(text="🚫 Забанить", callback_data=f"adm:ban:{target_id}")
-    b.button(text="✅ Всё ок, вернуть", callback_data=f"adm:ok:{target_id}")
+    b.button(text="✅ Всё ок", callback_data=f"adm:ok:{target_id}")
     b.adjust(2)
     return b.as_markup()
