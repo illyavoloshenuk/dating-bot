@@ -234,7 +234,8 @@ async def report_reason(call: CallbackQuery, bot: Bot, user):
     await call.message.edit_text("Спасибо, жалоба отправлена 🙏 Больше ты эту анкету не увидишь.")
     await call.answer()
 
-    if count >= config.REPORTS_TO_HIDE:
+    # Жалоба «младше 18» — анкета скрывается сразу, с первой жалобы
+    if count >= config.REPORTS_TO_HIDE or (reason == "minor" and count > 0):
         target = await db.get_user(target_id)
         if target and not target["under_review"] and not target["is_banned"]:
             await db.update_field(target_id, "under_review", True)
