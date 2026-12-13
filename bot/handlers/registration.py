@@ -1,5 +1,6 @@
 """Создание анкеты — шаг за шагом."""
 import asyncio
+import re
 from collections import defaultdict
 
 from aiogram import Bot, F, Router
@@ -50,10 +51,11 @@ async def reg_name(message: Message, state: FSMContext):
 # 2. Возраст
 @router.message(Reg.age, F.text)
 async def reg_age(message: Message, state: FSMContext):
-    if not message.text.strip().isdigit():
+    text = message.text.strip()
+    if not re.fullmatch(r"[0-9]{1,3}", text):
         await message.answer("Напиши возраст числом, например: 23")
         return
-    age = int(message.text.strip())
+    age = int(text)
     if age < 18:
         await state.clear()
         await message.answer("Извини, бот только для совершеннолетних 🙏")
@@ -255,7 +257,11 @@ async def _ask_lifestyle(message: Message, state: FSMContext, step: int, edit: M
 
 @router.callback_query(Reg.lifestyle, F.data.startswith("ls:"))
 async def reg_lifestyle(call: CallbackQuery, state: FSMContext):
-    _, key, value = call.data.split(":")
+    parts = call.data.split(":")
+    if len(parts) != 3 or parts[1] not in T.LIFESTYLE:
+        await call.answer()
+        return
+    _, key, value = parts
     if key not in T.LIFESTYLE:
         await call.answer()
         return
@@ -296,6 +302,8 @@ async def reg_prompt_q(call: CallbackQuery, state: FSMContext):
         await state.update_data(prompt_q=None, prompt_a=None)
         await _safe_edit(call, "Вопрос пропущен")
         await _ask_socials(call.message, state)
+        return
+    if not value.isdecimal() or not 0 <= int(value) < len(T.PROMPTS):
         return
     question = T.PROMPTS[int(value)]
     await state.update_data(prompt_q=question)

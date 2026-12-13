@@ -34,5 +34,8 @@ PORT = int(os.getenv("PORT", "8080"))
 # Секретный ключ для адреса /cron/remind (придумай любой, например длинное слово с цифрами)
 CRON_SECRET = os.getenv("CRON_SECRET", "")
 
+# Лимит лайков в день — защита от спам-ботов (живой человек столько не ставит)
+LIKES_PER_DAY = int(os.getenv("LIKES_PER_DAY", "150"))
+
 MAX_PHOTOS = 3
 MAX_INTERESTS = 10

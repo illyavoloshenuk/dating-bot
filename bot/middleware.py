@@ -2,6 +2,7 @@
 from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware
+from aiogram.filters import Filter
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
 from . import config
@@ -27,3 +28,9 @@ class UserMiddleware(BaseMiddleware):
 
         data["user"] = user
         return await handler(event, data)
+
+
+class HasProfile(Filter):
+    """Пропускает только тех, у кого есть анкета (защита от старых кнопок после удаления)."""
+    async def __call__(self, event: TelegramObject, user=None) -> bool:
+        return user is not None

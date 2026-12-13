@@ -11,12 +11,14 @@ from .. import config
 from .. import keyboards as kb
 from .. import texts as T
 from ..db import db
+from ..middleware import HasProfile
 from ..sender import send_profile
 from ..states import Edit
 from ..utils import contact_link, has_link
 from .registration import start_registration
 
 router = Router()
+router.callback_query.filter(HasProfile())
 _photo_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
@@ -144,7 +146,8 @@ async def set_radius(call: CallbackQuery):
 
 @router.callback_query(F.data.startswith("rad:"))
 async def radius_chosen(call: CallbackQuery):
-    km = int(call.data.split(":")[1])
+    value = call.data.split(":")[1]
+    km = int(value) if value.isdecimal() else -1
     if km not in T.RADIUS_OPTIONS:
         await call.answer()
         return

@@ -9,9 +9,10 @@ from .texts import GREETING, GOALS, INTERESTS, LANGUAGES, LEVELS, LIFESTYLE, SOC
 
 # Ссылки, домены и @юзернеймы запрещены в тексте анкеты (защита от спама и фишинга)
 LINK_RE = re.compile(
-    r"(https?://|www\.|t\.me/|telegram\.(me|dog)/|@\w{4,}"
-    r"|\b[\w-]+\.(com|ru|de|net|org|io|me|ly|ua|app|xyz|site|link|info|online"
-    r"|shop|top|cc|biz|gg|to|su|eu|co)\b)",
+    r"(https?://|www\.|tg://|t\.me/|telegram\.(me|dog)/|@\w{4,}"
+    r"|\b[\w-]+\s?\.\s?(com|ru|de|net|org|io|me|ly|ua|app|xyz|site|link|info|online"
+    r"|shop|top|cc|biz|gg|to|su|eu|co|live|pro|club|fun|icu|vip|win|bet|casino|store"
+    r"|space|website|page|dev|in|pl|fr|it|es|nl|uk|us|tk|ml|ga|cf|gq|cn|by|kz|click|lol|one)\b)",
     re.IGNORECASE,
 )
 

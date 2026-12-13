@@ -203,6 +203,17 @@ class Database:
             "SELECT 1 FROM reactions WHERE from_id = $1 AND to_id = $2 AND action = 'like'", a, b
         ))
 
+    async def likes_today(self, me: int) -> int:
+        return await self.pool.fetchval(
+            "SELECT count(*) FROM reactions WHERE from_id = $1 AND action = 'like' "
+            "AND created_at > now() - interval '1 day'", me,
+        )
+
+    async def has_reacted(self, me: int, target: int) -> bool:
+        return bool(await self.pool.fetchval(
+            "SELECT 1 FROM reactions WHERE from_id = $1 AND to_id = $2", me, target
+        ))
+
     async def pop_last_dislike(self, me: int) -> int | None:
         """Удаляет последний дизлайк и возвращает ID этой анкеты (для кнопки «Назад»)."""
         return await self.pool.fetchval(

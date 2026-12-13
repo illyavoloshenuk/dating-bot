@@ -77,16 +77,22 @@ async def open_feed(message: Message, bot: Bot, user):
     await show_next(bot, message.chat.id, message.from_user.id)
 
 
-async def do_like(bot: Bot, me_user, target_id: int, text: str | None = None) -> None:
+async def do_like(bot: Bot, me_user, target_id: int, text: str | None = None) -> bool:
+    """Ставит лайк. Возвращает False, если исчерпан дневной лимит."""
     me = me_user["id"]
+    if await db.likes_today(me) >= config.LIKES_PER_DAY:
+        await bot.send_message(me, f"На сегодня лайки закончились ({config.LIKES_PER_DAY} в день) 🙂 "
+                                   "Это защита от спам-ботов. Возвращайся завтра!",
+                               reply_markup=kb.main_menu())
+        return False
     try:
         await db.react(me, target_id, "like", text)
     except asyncpg.ForeignKeyViolationError:
-        return  # анкету уже удалили
+        return True  # анкету уже удалили
 
     target = await db.get_visible(target_id)
     if not target:
-        return
+        return True
 
     if await db.has_liked(target_id, me):
         # Взаимная симпатия!
@@ -100,14 +106,15 @@ async def do_like(bot: Bot, me_user, target_id: int, text: str | None = None) ->
         # Уведомляем только о первом новом лайке, чтобы не спамить
         await safe_send(bot, target_id, "💘 Ты кому-то понравился(-ась)! "
                                         f"Нажми «{T.BTN_FEED}», чтобы посмотреть.")
+    return True
 
 
 @router.message(StateFilter(None), F.text == T.BTN_LIKE)
 async def like(message: Message, bot: Bot, user):
     if await _need_profile(message, user):
         return
-    if user["current_view"]:
-        await do_like(bot, user, user["current_view"])
+    if user["current_view"] and not await do_like(bot, user, user["current_view"]):
+        return
     await show_next(bot, message.chat.id, user["id"])
 
 
@@ -154,8 +161,8 @@ async def like_message_text(message: Message, state: FSMContext, bot: Bot, user)
     target = (await state.get_data()).get("target")
     await state.clear()
     await message.answer("💌 Отправлено!", reply_markup=kb.feed_kb())
-    if target:
-        await do_like(bot, user, target, text)
+    if target and not await do_like(bot, user, target, text):
+        return
     await show_next(bot, message.chat.id, user["id"])
 
 
@@ -206,8 +213,17 @@ async def report_reason(call: CallbackQuery, bot: Bot, user):
     if user is None:
         await call.answer()
         return
-    _, target_id, reason = call.data.split(":")
+    parts = call.data.split(":")
+    if len(parts) != 3 or not parts[1].isdecimal() or parts[2] not in T.REPORT_REASONS:
+        await call.answer()
+        return
+    _, target_id, reason = parts
     target_id = int(target_id)
+    # Кнопку можно подделать: жаловаться можно только на анкету, которую тебе реально показывали
+    if target_id == user["id"] or not (
+            target_id == user["current_view"] or await db.has_reacted(user["id"], target_id)):
+        await call.answer("Эта анкета недоступна", show_alert=True)
+        return
 
     try:
         count = await db.report(user["id"], target_id, reason)

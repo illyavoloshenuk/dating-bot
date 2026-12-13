@@ -14,13 +14,14 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import BotCommand
+from aiogram.types import BotCommand, ErrorEvent
 
 from . import config
 from .db import db
 from .handlers import get_routers
 from .middleware import UserMiddleware
 from .reminders import reminders_loop, send_reminders
+from .throttling import ThrottlingMiddleware
 
 log = logging.getLogger("bot")
 
@@ -28,10 +29,28 @@ log = logging.getLogger("bot")
 def build() -> tuple[Bot, Dispatcher]:
     bot = Bot(config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher(storage=MemoryStorage())
+    throttle = ThrottlingMiddleware()
+    dp.message.outer_middleware(throttle)
+    dp.callback_query.outer_middleware(throttle)
     dp.message.outer_middleware(UserMiddleware())
     dp.callback_query.outer_middleware(UserMiddleware())
     dp.include_routers(*get_routers())
+    dp.errors.register(on_error)
     return bot, dp
+
+
+async def on_error(event: ErrorEvent) -> bool:
+    """Любая ошибка: пишем подробности в лог, а человеку — простое сообщение без технических деталей."""
+    log.exception("Ошибка при обработке update %s", event.update.update_id, exc_info=event.exception)
+    update = event.update
+    try:
+        if update.callback_query:
+            await update.callback_query.answer("Что-то пошло не так 😔 Нажми /start", show_alert=True)
+        elif update.message:
+            await update.message.answer("Что-то пошло не так 😔 Попробуй ещё раз или нажми /start")
+    except Exception:
+        pass
+    return True
 
 
 async def run_polling(bot: Bot, dp: Dispatcher) -> None:

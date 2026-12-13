@@ -4,7 +4,7 @@ from html import escape
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from .. import keyboards as kb
 from .. import texts as T
@@ -46,6 +46,11 @@ async def cmd_delete(message: Message, state: FSMContext, user):
 
 # Этот роутер подключается последним — сюда попадает всё, что не подошло другим
 fallback_router = Router()
+
+
+@fallback_router.callback_query()
+async def stale_button(call: CallbackQuery):
+    await call.answer("Эта кнопка устарела. Нажми /start", show_alert=True)
 
 
 @fallback_router.message(F.text)
