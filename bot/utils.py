@@ -5,7 +5,7 @@ from html import escape
 from urllib.parse import quote
 
 from .cities import CITIES
-from .texts import GREETING, GOALS, INTERESTS, LANGUAGES, LEVELS, LIFESTYLE, SOCIALS
+from .texts import ABOUT_ME, ABOUT_ME_LABELS, GREETING, GOALS, INTERESTS, LANGUAGES, LEVELS, LIFESTYLE, SOCIALS
 
 # Ссылки, домены и @юзернеймы запрещены в тексте анкеты (защита от спама и фишинга)
 LINK_RE = re.compile(
@@ -109,7 +109,8 @@ def _section(title: str, lines: list[str]) -> str:
 
 
 def profile_caption(t, viewer=None, header: str | None = None) -> str:
-    """t и viewer — запись из базы или dict с теми же полями."""
+    """t и viewer — запись из базы или dict с теми же полями.
+    Сверху — главное. Подробности — в сворачиваемом блоке (нажал — развернулось)."""
     blocks = []
     if header:
         blocks.append(header)
@@ -125,31 +126,44 @@ def profile_caption(t, viewer=None, header: str | None = None) -> str:
         blocks.append(escape(t["about"]))
     if t.get("prompt_q") and t.get("prompt_a"):
         blocks.append(f"<b>{escape(t['prompt_q'])}</b>\n{escape(t['prompt_a'])}")
+    if other:
+        common = [INTERESTS[x] for x in t["interests"] if x in INTERESTS and x in viewer["interests"]]
+        if common:
+            blocks.append("🔥 <b>Общее:</b> " + ", ".join(common))
 
+    # --- Подробности (сворачиваются) ---
+    details = []
     interests = [INTERESTS[x] for x in t["interests"] if x in INTERESTS]
     if interests:
-        lines = [", ".join(interests)]
-        if other:
-            common = [INTERESTS[x] for x in t["interests"] if x in INTERESTS and x in viewer["interests"]]
-            if common:
-                lines.append("🔥 <b>Общее:</b> " + ", ".join(common))
-        blocks.append(_section("Интересы", lines))
+        details.append(_section("Интересы", [", ".join(interests)]))
 
     langs = _languages_lines(t["languages"])
     if langs:
-        blocks.append(_section("Языки", langs))
+        details.append(_section("Языки", langs))
 
-    life = []
-    for key, value in to_dict(t.get("lifestyle")).items():
-        if key in LIFESTYLE and value in LIFESTYLE[key][1]:
-            life.append(_cap(LIFESTYLE[key][1][value][1]))
+    chosen = to_dict(t.get("lifestyle"))
+    about_me = []
+    if t.get("height"):
+        about_me.append(f"📏 {t['height']} см")
+    for key, (_, options) in ABOUT_ME.items():
+        value = chosen.get(key)
+        if value in options:
+            label = ABOUT_ME_LABELS.get(key, "")
+            about_me.append(f"{label} {options[value][1]}".strip())
+    if about_me:
+        details.append(_section("Обо мне", about_me))
+
+    life = [options[chosen[key]][1] for key, (_, options) in LIFESTYLE.items() if chosen.get(key) in options]
     if life:
-        blocks.append(_section("Образ жизни", life))
+        details.append(_section("Образ жизни", life))
 
     socials = [f"{SOCIALS[k][0]}: <code>{escape(v)}</code>"
                for k, v in to_dict(t.get("socials")).items() if k in SOCIALS and v]
     if socials:
-        blocks.append(_section("Соцсети", socials))
+        details.append(_section("Соцсети", socials))
+
+    if details:
+        blocks.append("<blockquote expandable>" + "\n\n".join(details) + "</blockquote>")
 
     return "\n\n".join(blocks)
 

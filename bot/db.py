@@ -50,31 +50,29 @@ class Database:
         )
 
     async def save_profile(self, user_id: int, username: str | None, d: dict) -> None:
+        """Сохраняет основные поля анкеты. Дополнительные («о себе», рост, соцсети и т.д.)
+        не трогает — при «Заполнить заново» они сохраняются."""
         await self.pool.execute(
             """
             INSERT INTO users (id, username, name, age, gender, looking_for, goal, city,
-                               lat, lon, languages, interests, about, prompt_q, prompt_a,
-                               lifestyle, socials, photos)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+                               lat, lon, languages, interests, photos)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
             ON CONFLICT (id) DO UPDATE SET
                 username = EXCLUDED.username, name = EXCLUDED.name, age = EXCLUDED.age,
                 gender = EXCLUDED.gender, looking_for = EXCLUDED.looking_for,
                 goal = EXCLUDED.goal, city = EXCLUDED.city, lat = EXCLUDED.lat,
                 lon = EXCLUDED.lon, languages = EXCLUDED.languages,
-                interests = EXCLUDED.interests, about = EXCLUDED.about,
-                prompt_q = EXCLUDED.prompt_q, prompt_a = EXCLUDED.prompt_a,
-                lifestyle = EXCLUDED.lifestyle, socials = EXCLUDED.socials,
-                photos = EXCLUDED.photos, is_active = TRUE, last_active = now()
+                interests = EXCLUDED.interests, photos = EXCLUDED.photos,
+                is_active = TRUE, last_active = now()
             """,
             user_id, username, d["name"], d["age"], d["gender"], d["looking_for"],
-            d["goal"], d["city"], d["lat"], d["lon"], d["languages"], d["interests"],
-            d.get("about"), d.get("prompt_q"), d.get("prompt_a"),
-            d.get("lifestyle", []), d.get("socials", []), d["photos"],
+            d["goal"], d["city"], d["lat"], d["lon"], d["languages"], d["interests"], d["photos"],
         )
 
     async def update_field(self, user_id: int, field: str, value) -> None:
         allowed = {"photos", "about", "radius_km", "is_active", "current_view",
-                   "is_banned", "under_review"}
+                   "is_banned", "under_review", "prompt_q", "prompt_a", "height",
+                   "lifestyle", "socials"}
         if field not in allowed:
             raise ValueError(field)
         await self.pool.execute(f"UPDATE users SET {field} = $2 WHERE id = $1", user_id, value)

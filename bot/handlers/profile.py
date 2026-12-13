@@ -14,7 +14,7 @@ from ..db import db
 from ..middleware import HasProfile
 from ..sender import send_profile
 from ..states import Edit
-from ..utils import contact_link, has_link
+from ..utils import contact_link
 from .registration import start_registration
 
 router = Router()
@@ -78,37 +78,13 @@ async def edit_photos_done(message: Message, state: FSMContext):
     await _save_photos(message, state, photos)
 
 
-# --- Изменить «О себе» ---
-@router.callback_query(F.data == "prof:about")
-async def prof_about(call: CallbackQuery, state: FSMContext):
-    await call.answer()
-    await state.set_state(Edit.about)
-    await call.message.answer("Напиши новый текст «О себе» (до 300 символов) "
-                              "или нажми «Пропустить», чтобы убрать его:",
-                              reply_markup=kb.reply([[T.BTN_SKIP], [T.BTN_CANCEL]]))
-
-
-@router.message(Edit.about, F.text, ~F.text.in_({T.BTN_CANCEL}))
-async def edit_about(message: Message, state: FSMContext):
-    about = None if message.text == T.BTN_SKIP else message.text.strip()
-    if about and len(about) > 300:
-        await message.answer(f"Слишком длинно ({len(about)}/300). Сократи:")
-        return
-    if about and has_link(about):
-        await message.answer("Ссылки и @юзернеймы запрещены. Напиши без них:")
-        return
-    await db.update_field(message.from_user.id, "about", about)
-    await state.clear()
-    await message.answer("📝 Сохранено!", reply_markup=kb.main_menu())
-
-
-@router.message(StateFilter(Edit.photos, Edit.about), F.text == T.BTN_CANCEL)
+@router.message(StateFilter(Edit.photos), F.text == T.BTN_CANCEL)
 async def edit_cancel(message: Message, state: FSMContext):
     await state.clear()
     await message.answer("Отменено", reply_markup=kb.main_menu())
 
 
-@router.message(StateFilter(Edit.photos, Edit.about))
+@router.message(StateFilter(Edit.photos))
 async def edit_wrong(message: Message):
     await message.answer("Не понял 🙂 Отправь то, что просили, или нажми «Отмена».")
 

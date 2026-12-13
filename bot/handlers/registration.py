@@ -15,7 +15,7 @@ from .. import texts as T
 from ..db import db
 from ..sender import send_profile
 from ..states import Reg
-from ..utils import clean_nick, find_city, has_link, nearest_city, to_list, valid_name
+from ..utils import find_city, nearest_city, to_list, valid_name
 
 router = Router()
 
@@ -213,7 +213,9 @@ async def reg_interests(call: CallbackQuery, state: FSMContext):
             return
         await call.answer()
         await _safe_edit(call, "✨ Интересы: " + ", ".join(T.INTERESTS[k] for k in selected))
-        await _ask_lifestyle(call.message, state, 0)
+        await state.update_data(photos=[])
+        await state.set_state(Reg.photos)
+        await call.message.answer(f"И последнее — отправь от 1 до {config.MAX_PHOTOS} фото 📸")
         return
 
     if key not in T.INTERESTS:
@@ -231,171 +233,7 @@ async def reg_interests(call: CallbackQuery, state: FSMContext):
     await _safe_edit(call, markup=kb.category_items_kb(data.get("int_cat", "sport"), selected))
 
 
-# 9. Образ жизни (несколько коротких вопросов)
-LIFESTYLE_KEYS = list(T.LIFESTYLE)
-
-
-async def _ask_lifestyle(message: Message, state: FSMContext, step: int, edit: Message | None = None):
-    if step == 0:
-        await state.update_data(ls_sel={})
-    if step >= len(LIFESTYLE_KEYS):
-        await state.set_state(Reg.about)
-        if edit:
-            await edit.edit_text("👍 Образ жизни заполнен")
-        await message.answer(
-            "Расскажи немного о себе (до 300 символов). Ссылки и юзернеймы писать нельзя.",
-            reply_markup=kb.skip_kb(),
-        )
-        return
-    await state.set_state(Reg.lifestyle)
-    key = LIFESTYLE_KEYS[step]
-    text = f"Немного об образе жизни ({step + 1}/{len(LIFESTYLE_KEYS)})\n\n{T.LIFESTYLE[key][0]}"
-    if edit:
-        await edit.edit_text(text, reply_markup=kb.lifestyle_kb(key))
-    else:
-        await message.answer(text, reply_markup=kb.lifestyle_kb(key))
-
-
-@router.callback_query(Reg.lifestyle, F.data.startswith("ls:"))
-async def reg_lifestyle(call: CallbackQuery, state: FSMContext):
-    parts = call.data.split(":")
-    if len(parts) != 3 or parts[1] not in T.LIFESTYLE:
-        await call.answer()
-        return
-    _, key, value = parts
-    if key not in T.LIFESTYLE:
-        await call.answer()
-        return
-    selected: dict = (await state.get_data()).get("ls_sel", {})
-    if value != "skip" and value in T.LIFESTYLE[key][1]:
-        selected[key] = value
-    await state.update_data(ls_sel=selected, lifestyle=to_list(selected))
-    await call.answer()
-    await _ask_lifestyle(call.message, state, LIFESTYLE_KEYS.index(key) + 1, edit=call.message)
-
-
-# 10. О себе
-@router.message(Reg.about, F.text)
-async def reg_about(message: Message, state: FSMContext):
-    if message.text == T.BTN_SKIP:
-        about = None
-    else:
-        about = message.text.strip()
-        if len(about) > 300:
-            await message.answer(f"Слишком длинно ({len(about)}/300). Сократи, пожалуйста:")
-            return
-        if has_link(about):
-            await message.answer("Ссылки и @юзернеймы в анкете запрещены. Напиши без них:")
-            return
-    await state.update_data(about=about)
-    await state.set_state(Reg.prompt_q)
-    await message.answer("Ок!", reply_markup=ReplyKeyboardRemove())
-    await message.answer("Выбери вопрос, на который ответишь в анкете — так проще начать разговор:",
-                         reply_markup=kb.prompts_kb())
-
-
-# 11. Вопрос + ответ
-@router.callback_query(Reg.prompt_q, F.data.startswith("pq:"))
-async def reg_prompt_q(call: CallbackQuery, state: FSMContext):
-    await call.answer()
-    value = call.data.split(":", 1)[1]
-    if value == "skip":
-        await state.update_data(prompt_q=None, prompt_a=None)
-        await _safe_edit(call, "Вопрос пропущен")
-        await _ask_socials(call.message, state)
-        return
-    if not value.isdecimal() or not 0 <= int(value) < len(T.PROMPTS):
-        return
-    question = T.PROMPTS[int(value)]
-    await state.update_data(prompt_q=question)
-    await state.set_state(Reg.prompt_a)
-    await _safe_edit(call, f"<b>{question}</b>\n\nНапиши ответ (до 150 символов):")
-
-
-@router.message(Reg.prompt_a, F.text)
-async def reg_prompt_a(message: Message, state: FSMContext):
-    answer = message.text.strip()
-    if len(answer) > 150:
-        await message.answer(f"Слишком длинно ({len(answer)}/150). Сократи:")
-        return
-    if has_link(answer):
-        await message.answer("Без ссылок и @юзернеймов, пожалуйста:")
-        return
-    await state.update_data(prompt_a=answer)
-    await _ask_socials(message, state, first=True)
-
-
-# 12. Соцсети (меню с галочками)
-async def _ask_socials(message: Message, state: FSMContext, first: bool = False, saved: str | None = None):
-    await state.set_state(Reg.socials)
-    data = await state.get_data()
-    selected: dict = data.get("soc_sel", {})
-    if first or "soc_sel" not in data:
-        selected = {}
-        await state.update_data(soc_sel={}, socials=[])
-    text = (f"✅ {saved} сохранён. Добавить ещё соцсеть?" if saved else
-            "Хочешь оставить ник в соцсетях? Выбери соцсеть — только ник, без ссылки.")
-    await message.answer(text, reply_markup=kb.socials_kb(selected))
-
-
-@router.callback_query(Reg.socials, F.data.startswith("soc:"))
-async def reg_social_pick(call: CallbackQuery, state: FSMContext):
-    net = call.data.split(":", 1)[1]
-    selected: dict = (await state.get_data()).get("soc_sel", {})
-    await call.answer()
-
-    if net == "__done":
-        await _safe_edit(call, "📱 Соцсети: " + (", ".join(T.SOCIALS[k][0] for k in selected) or "не указаны"))
-        await state.update_data(socials=to_list(selected), photos=[])
-        await state.set_state(Reg.photos)
-        await call.message.answer(f"И последнее — отправь от 1 до {config.MAX_PHOTOS} фото 📸",
-                                  reply_markup=ReplyKeyboardRemove())
-        return
-
-    if net not in T.SOCIALS:
-        return
-    name, _, example = T.SOCIALS[net]
-    await state.update_data(soc_net=net)
-    await state.set_state(Reg.social_nick)
-    rows = [[T.BTN_CANCEL]] + ([[BTN_REMOVE]] if net in selected else [])
-    await _safe_edit(call, f"📱 {name}")
-    await call.message.answer(f"Напиши свой ник в <b>{name}</b> (без ссылки). Например: <code>{example}</code>",
-                              reply_markup=kb.reply(rows))
-
-
-BTN_REMOVE = "🗑 Убрать эту соцсеть"
-
-
-@router.message(Reg.social_nick, F.text)
-async def reg_social_nick(message: Message, state: FSMContext):
-    data = await state.get_data()
-    net = data.get("soc_net")
-    selected: dict = data.get("soc_sel", {})
-    name, pattern, _ = T.SOCIALS[net]
-
-    if message.text == T.BTN_CANCEL:
-        await message.answer("Ок", reply_markup=ReplyKeyboardRemove())
-        await _ask_socials(message, state)
-        return
-    if message.text == BTN_REMOVE:
-        selected.pop(net, None)
-        await state.update_data(soc_sel=selected)
-        await message.answer(f"{name} убран", reply_markup=ReplyKeyboardRemove())
-        await _ask_socials(message, state)
-        return
-
-    nick = clean_nick(message.text, pattern)
-    if not nick:
-        await message.answer(f"Это не похоже на ник в {name} 🤔 Только латинские буквы, цифры, "
-                             "точка и _, без ссылок. Попробуй ещё раз или нажми «Отмена».")
-        return
-    selected[net] = nick
-    await state.update_data(soc_sel=selected)
-    await message.answer("👌", reply_markup=ReplyKeyboardRemove())
-    await _ask_socials(message, state, saved=name)
-
-
-# 13. Фото
+# 9. Фото
 async def collect_photo(message: Message, state: FSMContext) -> list[str] | None:
     """Добавляет фото в список. Возвращает список, если набрали максимум."""
     async with _photo_locks[message.from_user.id]:
@@ -428,7 +266,7 @@ async def reg_photos_done(message: Message, state: FSMContext, bot: Bot):
     await show_preview(message, state, bot)
 
 
-# 14. Проверка анкеты
+# 10. Проверка анкеты
 async def show_preview(message: Message, state: FSMContext, bot: Bot):
     await state.set_state(Reg.confirm)
     data = await state.get_data()
@@ -444,6 +282,9 @@ async def reg_confirm(message: Message, state: FSMContext):
     await db.save_profile(message.from_user.id, message.from_user.username, data)
     await state.clear()
     await message.answer("🎉 Анкета готова! Жми «Смотреть анкеты».", reply_markup=kb.main_menu())
+    await message.answer("💡 Анкеты с подробностями получают больше лайков. "
+                         "Рост, образование, «о себе», соцсети — заполни, когда будет минутка:",
+                         reply_markup=kb.more_button())
 
 
 @router.message(Reg.confirm, F.text == T.BTN_RESTART)
@@ -467,7 +308,7 @@ async def reg_photos_wrong(message: Message):
     await message.answer("Отправь фото (именно как фото, не файлом) 📸")
 
 
-@router.message(StateFilter(Reg.languages, Reg.interests, Reg.lifestyle, Reg.prompt_q, Reg.socials))
+@router.message(StateFilter(Reg.languages, Reg.interests))
 async def reg_use_buttons_inline(message: Message):
     await message.answer("Выбери вариант на кнопках под сообщением выше 👆")
 
@@ -477,6 +318,6 @@ async def reg_use_buttons(message: Message):
     await message.answer("Выбери вариант на кнопках внизу 👇")
 
 
-@router.message(StateFilter(Reg.name, Reg.age, Reg.about, Reg.prompt_a, Reg.social_nick))
+@router.message(StateFilter(Reg.name, Reg.age))
 async def reg_need_text(message: Message):
     await message.answer("Напиши ответ текстом ✍️")

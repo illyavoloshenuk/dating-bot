@@ -10,19 +10,19 @@ class Reg(StatesGroup):
     city = State()
     languages = State()
     interests = State()
-    lifestyle = State()
-    about = State()
-    prompt_q = State()
-    prompt_a = State()
-    socials = State()
-    social_nick = State()
     photos = State()
     confirm = State()
 
 
 class Edit(StatesGroup):
     photos = State()
+
+
+class More(StatesGroup):
     about = State()
+    prompt_a = State()
+    height = State()
+    social_nick = State()
 
 
 class Feed(StatesGroup):

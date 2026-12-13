@@ -77,31 +77,58 @@ def category_items_kb(category: str, selected: list[str]):
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def lifestyle_kb(key: str):
-    _, options = T.LIFESTYLE[key]
-    buttons = [InlineKeyboardButton(text=btn, callback_data=f"ls:{key}:{v}")
-               for v, (btn, _) in options.items()]
-    rows = _rows(buttons, 2)
-    rows.append([InlineKeyboardButton(text=T.BTN_SKIP, callback_data=f"ls:{key}:skip")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def socials_kb(selected: dict[str, str]):
-    buttons = [InlineKeyboardButton(text=("✅ " if k in selected else "") + name, callback_data=f"soc:{k}")
+def socials_kb(selected: dict[str, str], prefix: str = "esoc"):
+    buttons = [InlineKeyboardButton(text=("✅ " if k in selected else "") + name, callback_data=f"{prefix}:{k}")
                for k, (name, _, _) in T.SOCIALS.items()]
     rows = _rows(buttons, 2)
-    last = T.BTN_DONE if selected else T.BTN_SKIP
-    rows.append([InlineKeyboardButton(text=last, callback_data="soc:__done")])
+    rows.append([InlineKeyboardButton(text="◀️ Назад", callback_data=f"{prefix}:__done")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def prompts_kb():
-    b = InlineKeyboardBuilder()
-    for i, q in enumerate(T.PROMPTS):
-        b.button(text=q, callback_data=f"pq:{i}")
-    b.button(text=T.BTN_SKIP, callback_data="pq:skip")
-    b.adjust(1)
-    return b.as_markup()
+# --- «Рассказать о себе больше» ---
+MORE_ITEMS = [  # (ключ, кнопка)
+    ("about", "📝 О себе"), ("prompt", "❓ Вопрос-ответ"),
+    ("height", "📏 Рост"), ("education", "🎓 Образование"),
+    ("communication", "💬 Общение"), ("love", "💝 Язык любви"),
+    ("zodiac", "✨ Зодиак"), ("smoking", "🚬 Курение"),
+    ("drinking", "🍷 Алкоголь"), ("sport", "💪 Спорт"),
+    ("kids", "👶 Дети"), ("socials", "📱 Соцсети"),
+]
+
+
+def more_button():
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✨ Рассказать о себе больше", callback_data="more:menu")]])
+
+
+def more_menu_kb(filled: set[str]):
+    buttons = [InlineKeyboardButton(text=("✅ " if key in filled else "") + label, callback_data=f"more:{key}")
+               for key, label in MORE_ITEMS]
+    rows = _rows(buttons, 2)
+    rows.append([InlineKeyboardButton(text="👀 Как выглядит анкета", callback_data="more:preview"),
+                 InlineKeyboardButton(text=T.BTN_DONE, callback_data="more:done")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def detail_options_kb(key: str, current: str | None):
+    _, options = T.DETAIL_CHOICES[key]
+    buttons = [InlineKeyboardButton(text=("✅ " if v == current else "") + btn, callback_data=f"mset:{key}:{v}")
+               for v, (btn, _) in options.items()]
+    rows = _rows(buttons, 2)
+    last = [InlineKeyboardButton(text="◀️ Назад", callback_data="more:menu")]
+    if current:
+        last.insert(0, InlineKeyboardButton(text="🗑 Убрать", callback_data=f"mset:{key}:__del"))
+    rows.append(last)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def edit_prompts_kb(has_prompt: bool):
+    rows = [[InlineKeyboardButton(text=q, callback_data=f"epq:{i}")] for i, q in enumerate(T.PROMPTS)]
+    last = [InlineKeyboardButton(text="◀️ Назад", callback_data="more:menu")]
+    if has_prompt:
+        last.insert(0, InlineKeyboardButton(text="🗑 Убрать", callback_data="epq:del"))
+    rows.append(last)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def report_kb(target_id: int):
@@ -115,9 +142,9 @@ def report_kb(target_id: int):
 
 def my_profile_kb():
     b = InlineKeyboardBuilder()
-    b.button(text=T.BTN_RESTART, callback_data="prof:refill")
+    b.button(text="✨ Рассказать о себе больше", callback_data="more:menu")
     b.button(text="🖼 Изменить фото", callback_data="prof:photos")
-    b.button(text="📝 Изменить «О себе»", callback_data="prof:about")
+    b.button(text=T.BTN_RESTART, callback_data="prof:refill")
     b.adjust(1)
     return b.as_markup()
 
